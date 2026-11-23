@@ -93,6 +93,18 @@ applyHotelThemeClass(fixedHotelKey);
 const revealHotelTheme = () => $hotelThemed?.setAttribute('data-ak-theme-ready', 'true');
 if (fixedHotelKey) revealHotelTheme();
 else setTimeout(revealHotelTheme, 10000);
+// Resolves once the colour is revealed (straight away if it already is), so a guide download clicked
+// during the hold waits for the hotel's real colour instead of sending none. The 10s reveal above
+// means this always resolves.
+const hotelThemeReady = new Promise(resolve => {
+  if (!$hotelThemed || $hotelThemed.hasAttribute('data-ak-theme-ready')) return resolve();
+  const observer = new MutationObserver(() => {
+    if (!$hotelThemed.hasAttribute('data-ak-theme-ready')) return;
+    observer.disconnect();
+    resolve();
+  });
+  observer.observe($hotelThemed, { attributes: true, attributeFilter: ['data-ak-theme-ready'] });
+});
 let fixedHotel = FIXED_HOTELS[fixedHotelKey] || null;
 
 // The `hotel` sent to the PDF Cloud Function, which skips its purchase check for these (FREE_GUIDE_HOTELS
@@ -347,13 +359,13 @@ function showTemplateGuideError(err) {
   else alert(message);
 }
 
-// The hotel's brand colour as this page shows it (Webflow's --_hotel---brand on .page_main), sent so the
-// guide PDFs use it. Only when .page_main has one of the hotel classes: with none, nothing is sent and the
-// guides keep their default orange. A probe element resolves the variable whatever its format (hex, hsl,
-// another variable) to a plain colour, sent as #rrggbb; a see-through value (loader.css's hold) is skipped.
+// The brand colour as this page shows it (Webflow's --_hotel---brand on .page_main), sent so the guide
+// PDFs use it -- a hotel class's colour, or .page_main's own default when there's no class. Nothing is
+// sent (guides keep their orange) only if the variable isn't set. A probe element resolves the variable
+// whatever its format (hex, hsl, another variable) to a plain colour, sent as #rrggbb; a see-through
+// value (loader.css's hold) is skipped.
 function getGuideAccent() {
-  if (!$hotelThemed || !Object.values(HOTEL_THEME_CLASSES).some(c => $hotelThemed.classList.contains(c))) return undefined;
-  if (!getComputedStyle($hotelThemed).getPropertyValue('--_hotel---brand').trim()) return undefined;
+  if (!$hotelThemed || !getComputedStyle($hotelThemed).getPropertyValue('--_hotel---brand').trim()) return undefined;
   const probe = document.createElement('span');
   probe.style.cssText = 'position:absolute;visibility:hidden;color:var(--_hotel---brand);';
   $hotelThemed.appendChild(probe);
@@ -392,7 +404,7 @@ function wireTemplateGuideButtons() {
     try {
       await new Promise(resolve => setTimeout(resolve, 0));
       $btn.disabled = true;
-      const { functions, httpsCallable } = await getFunctionsMod();
+      const [{ functions, httpsCallable }] = await Promise.all([getFunctionsMod(), hotelThemeReady]);
       const getSmartGuideTemplate = httpsCallable(functions, 'getSmartGuideTemplate', { timeout: 130000 });
       const { data } = await getSmartGuideTemplate({
         userId: `user-${user.email}`,
