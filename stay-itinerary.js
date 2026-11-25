@@ -820,6 +820,10 @@ window.addEventListener('load', async () => {
       });
     });
   });
+  // A hotel's own Eat and See groups, set in the self-serve setup and sent with its dashboard settings
+  // (look.groups; only hotels made in the setup have any). For every other hotel there are none and
+  // nothing here runs, so the chip rows stay exactly as authored.
+  dashboardLook.then(look => addOwnChips(look?.groups, chipWraps));
 
   // 'idle' fires once after the user stops panning/zooming, but also after things that don't move the
   // viewport at all (e.g. the map container resizing when the popup panel opens/closes) — bail out unless
@@ -3401,6 +3405,40 @@ function wireChipWrap($wrap, configMap, markerCache, pinUrl) {
       chipFetchInFlight.delete(slug);
       $chip.removeAttribute('data-ak-loading');
     }
+  });
+}
+
+// A hotel's own groups ({ eat: [{ name }], see: [...] }, at most 3 each): extra chips at the front of
+// each row, copies of the row's first chip with the hotel's name for them, outlined in its brand colour.
+// Each searches Google for its name in the map's view, with the small-town quality bar (a hotel's own
+// groups are often local spots with few reviews). Slugs own-eat-1, own-see-2, ...; clicks go through
+// the row's usual handler (wireChipWrap), which looks the slug up in the row's config.
+function addOwnChips(groups, chipWraps) {
+  if (!groups || typeof groups !== 'object') return;
+  Object.entries(chipWraps).forEach(([group, [$wrap, configMap]]) => {
+    const names = (Array.isArray(groups[group]) ? groups[group] : [])
+      .map(g => String(g?.name || '').trim().slice(0, 28)).filter(Boolean).slice(0, 3);
+    const $first = $wrap?.querySelector('[data-ak-chip]');
+    if (!names.length || !$first || !configMap) return;
+    names.forEach((name, i) => {
+      const slug = `own-${group}-${i + 1}`;
+      configMap[slug] = {
+        curatedTag: name, textQuery: name, ...(group === 'see' ? { markerType: [] } : {}),
+        viewportAware: true, debounceMs: 600, sortBy: 'score', minRating: 4.0, minReviewCount: 10, resultCap: 20, allowPagination: true,
+        search(signal) { return runTextSearchChip(this, signal); },
+      };
+      const $chip = $first.cloneNode(true);
+      ['data-ak-active', 'data-ak-loading', 'data-ak-error', 'data-ak-hidden'].forEach(attr => $chip.removeAttribute(attr));
+      $chip.setAttribute('data-ak-chip', slug);
+      $chip.setAttribute('data-ak-own', 'true');
+      // The chip's text is its innermost element with text (an icon, if any, has none).
+      const $label = [$chip, ...$chip.querySelectorAll('*')].reverse().find(el => !el.children.length && el.textContent.trim());
+      if ($label) $label.textContent = name;
+      $chip.style.outline = '1.5px solid var(--_hotel---brand)';
+      $chip.style.outlineOffset = '-1.5px';
+      $chip.style.fontWeight = '700';
+      $first.parentElement.insertBefore($chip, $first);
+    });
   });
 }
 
