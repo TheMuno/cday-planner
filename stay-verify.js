@@ -61,9 +61,33 @@ applyHotelThemeClass(fixedHotelKey);
 // colour never flashes up before the hotel's class (as on stay-itinerary.js). Set straight away when
 // this browser knows the hotel, else once syncWithDB() has had the chance to find it on the trip, and
 // after 10s regardless.
-const revealHotelTheme = () => $hotelThemed?.setAttribute('data-ak-theme-ready', 'true');
-if (fixedHotelKey) revealHotelTheme();
-else setTimeout(revealHotelTheme, 10000);
+// Hotels set up on the Khonsu dashboard (not in FIXED_HOTELS) have no colour mode of their own: as on
+// stay-itinerary.js, the dashboard's public form settings give their brand colour and nav logo, each
+// optional. dashboardLook resolves to those settings, or null (a fixed hotel, the demo, a hotel the
+// dashboard doesn't know, or no answer within 5s), and the page then looks as it did before. It is
+// replaced by syncWithDB() when the hotel only comes from the trip, and revealHotelTheme() waits for
+// whichever is current, so the default colour never shows before the hotel's.
+const DASHBOARD_HOTEL_URL = 'https://khonsu-widget-production.up.railway.app/v1/hotels/';
+const isDashboardHotelKey = key => !!key && !FIXED_HOTELS[key] && key !== 'demo' && /^[a-z0-9-]{1,64}$/.test(key);
+const isHttpsUrl = value => typeof value === 'string' && /^https:\/\/[^\s"'<>]+$/.test(value);
+let dashboardLook = Promise.resolve(null);
+function useDashboardHotel(key) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  dashboardLook = fetch(`${DASHBOARD_HOTEL_URL}${key}/form`, { signal: controller.signal })
+    .then(res => (res.ok ? res.json() : null))
+    .then(data => (data?.success ? data : null))
+    .catch(() => null)
+    .finally(() => clearTimeout(timer))
+    .then(look => {
+      if (/^#[0-9a-f]{6}$/i.test(look?.accent || '')) $hotelThemed?.style.setProperty('--_hotel---brand', look.accent);
+      showHotelLogo(isHttpsUrl(look?.logo) ? { logo: look.logo, name: look.name || '' } : null);
+      return look;
+    });
+}
+const revealHotelTheme = () => dashboardLook.then(() => $hotelThemed?.setAttribute('data-ak-theme-ready', 'true'));
+// Lifted for a known hotel below, once useDashboardHotel() has started (see the nav logo).
+if (!fixedHotelKey) setTimeout(revealHotelTheme, 10000);
 let fixedHotel = FIXED_HOTELS[fixedHotelKey] || null;
 
 // The nav logo (data-ak="nav-logo", Webflow's inline Khonsu SVG): a fixed hotel with its own logo
@@ -74,8 +98,7 @@ const $navLogo = document.querySelector('[data-ak="nav-logo"]');
 function revealNavLogo() {
   $navLogo?.setAttribute('data-ak-logo-ready', 'true');
 }
-function showHotelLogo() {
-  const hotel = fixedHotel;
+function showHotelLogo(hotel = fixedHotel) {
   if (!$navLogo || !hotel?.logo) return revealNavLogo();
   const $logoImg = new Image();
   $logoImg.onload = () => {
@@ -87,8 +110,11 @@ function showHotelLogo() {
   $logoImg.onerror = revealNavLogo;
   $logoImg.src = hotel.logo;
 }
-showHotelLogo();
+// A dashboard hotel's logo (or the Khonsu one) is shown once its settings arrive, from useDashboardHotel().
+if (isDashboardHotelKey(fixedHotelKey)) useDashboardHotel(fixedHotelKey);
+else showHotelLogo();
 setTimeout(revealNavLogo, 10000);
+if (fixedHotelKey) revealHotelTheme();
 
 const $tripHeadingLine = document.querySelector('[data-ak="trip-heading"]');
 const $tripDateLine = document.querySelector('[data-ak="trip-heading-date"]');
@@ -226,6 +252,8 @@ async function syncWithDB() {
       if (FIXED_HOTELS[tripHotelKey] && !fixedHotel) {
         fixedHotel = FIXED_HOTELS[tripHotelKey];
         showHotelLogo();
+      } else if (isDashboardHotelKey(tripHotelKey)) {
+        useDashboardHotel(tripHotelKey);
       }
     }
   }
