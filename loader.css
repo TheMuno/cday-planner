@@ -109,8 +109,26 @@
   animation: akBrandHold 12s;
 }
 
+/* The lighter shades (completed steps, map key icons, the final guide picture) are held too: a hotel set
+   up on the dashboard has no mode class, so they'd otherwise show the default colour from :root. */
 @keyframes akBrandHold {
-  from, to { --_hotel---brand: transparent; }
+  from, to {
+    --_hotel---brand: transparent;
+    --_hotel---brand-050: transparent;
+    --_hotel---brand-o15: transparent;
+  }
+}
+
+/* Step buttons (Plan / Verify / Guide): a shimmer bar, contents hidden, until the hotel's colours are
+   ready. The shimmer stops after 12s (8 x 1.5s) like the brand hold, in case the script never runs. */
+.page_main.is-hotel:not([data-ak-theme-ready]) .app_title_steps_item {
+  background: linear-gradient(90deg, #EDEDE9 25%, #f7f7f5 50%, #EDEDE9 75%);
+  background-size: 200% 100%;
+  animation: akSkeletonShimmer 1.5s 8;
+}
+
+.page_main.is-hotel:not([data-ak-theme-ready]) .app_title_steps_item > * {
+  visibility: hidden;
 }
 
 /* "Welcome to [Hotel Name]": no shimmer bar -- just hidden (so Webflow's default text never shows)
