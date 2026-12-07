@@ -80,7 +80,13 @@ function useDashboardHotel(key) {
     .catch(() => null)
     .finally(() => clearTimeout(timer))
     .then(look => {
-      if (/^#[0-9a-f]{6}$/i.test(look?.accent || '')) $hotelThemed?.style.setProperty('--_hotel---brand', look.accent);
+      if (/^#[0-9a-f]{6}$/i.test(look?.accent || '')) {
+        // Webflow works out the lighter shades (completed steps, map key icons) from the brand colour on each
+        // hotel's class; a dashboard hotel has none, so they'd keep the default colour unless worked out here.
+        $hotelThemed?.style.setProperty('--_hotel---brand', look.accent);
+        $hotelThemed?.style.setProperty('--_hotel---brand-050', 'color-mix(in srgb, var(--_hotel---brand) 85%, transparent)');
+        $hotelThemed?.style.setProperty('--_hotel---brand-o15', 'color-mix(in srgb, var(--_hotel---brand) 15%, transparent)');
+      }
       showHotelLogo(isHttpsUrl(look?.logo) ? { logo: look.logo, name: look.name || '' } : null);
       return look;
     });

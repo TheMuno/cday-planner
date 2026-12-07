@@ -310,7 +310,13 @@ Object.entries(HOTEL_THEME_CLASSES).forEach(([key, cls]) => $hotelThemed?.classL
 // A dashboard hotel's brand colour goes straight on .page_main (it has no mode of its own), and the
 // colour is only shown once its settings have arrived (or failed), so the default never flashes first.
 dashboardLook.then(look => {
-  if (/^#[0-9a-f]{6}$/i.test(look?.accent || '')) $hotelThemed?.style.setProperty('--_hotel---brand', look.accent);
+  if (/^#[0-9a-f]{6}$/i.test(look?.accent || '')) {
+    // Webflow works out the lighter shades (completed steps, map key icons) from the brand colour on each
+    // hotel's class; a dashboard hotel has none, so they'd keep the default colour unless worked out here.
+    $hotelThemed?.style.setProperty('--_hotel---brand', look.accent);
+    $hotelThemed?.style.setProperty('--_hotel---brand-050', 'color-mix(in srgb, var(--_hotel---brand) 85%, transparent)');
+    $hotelThemed?.style.setProperty('--_hotel---brand-o15', 'color-mix(in srgb, var(--_hotel---brand) 15%, transparent)');
+  }
 });
 function revealHotelTheme() {
   dashboardLook.then(() => $hotelThemed?.setAttribute('data-ak-theme-ready', 'true'));
