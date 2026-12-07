@@ -52,6 +52,19 @@ if (fixedHotelKey && !localStorage['ak-stay-hotel']) localStorage['ak-stay-hotel
 // (a dashboard hotel, no mode of its own) gets is-reluctant, for page styles set on that combo class.
 const HOTEL_THEME_CLASSES = { 'carlton-arms': 'is-carlton', compton: 'is-compton', 'king-frederik-inn': 'is-kfi', 'reluctant-panther': 'is-reluctant' };
 const $hotelThemed = document.querySelector('.page_main');
+// The page's own scrollbar takes its colour from <html>, above .page_main where the hotel's colour is set
+// (by its class or inline), so it'd keep Webflow's default. Once the colour is ready it's copied up to
+// <html>, and again if it changes; loader.css holds <html>'s colour transparent until then too.
+function syncPageBrand() {
+  if (!$hotelThemed?.hasAttribute('data-ak-theme-ready')) return;
+  const brand = getComputedStyle($hotelThemed).getPropertyValue('--_hotel---brand').trim();
+  if (brand) document.documentElement.style.setProperty('--_hotel---brand', brand);
+}
+if ($hotelThemed) {
+  new MutationObserver(syncPageBrand)
+    .observe($hotelThemed, { attributes: true, attributeFilter: ['data-ak-theme-ready', 'class', 'style'] });
+  syncPageBrand();
+}
 // Adds the hotel's class and removes every other one in the list. Run again by syncWithDB() when the
 // hotel only comes from the trip, as this page doesn't reload for it (stay-itinerary.js does).
 const applyHotelThemeClass = hotelKey => Object.entries(HOTEL_THEME_CLASSES)

@@ -109,6 +109,11 @@
   animation: akBrandHold 12s;
 }
 
+/* <html> too, for the page's own scrollbar: the stay scripts copy the hotel's colour up to it once ready. */
+html:has(.page_main.is-hotel:not([data-ak-theme-ready])) {
+  animation: akBrandHold 12s;
+}
+
 /* The lighter shades (completed steps, map key icons, the final guide picture) are held too: a hotel set
    up on the dashboard has no mode class, so they'd otherwise show the default colour from :root. */
 @keyframes akBrandHold {
