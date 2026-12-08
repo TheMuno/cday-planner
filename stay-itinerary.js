@@ -1550,6 +1550,9 @@ function createMarker(title, position, editorialSummary = title, type = [], mark
     title,
     content: markerPinImg,
     gmpClickable: true,
+    // The hotel's pin is always on top: a trip can also list the hotel as an activity, and that
+    // camera pin (same spot) otherwise covers it whenever it happens to load after the hotel's.
+    ...(markerPinSrc === hotelMarkerPinUrl && { zIndex: 1000 }),
   });
 
   marker.addListener('gmp-click', () => {
