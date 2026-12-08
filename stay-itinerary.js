@@ -270,19 +270,35 @@ if (fixedHotelKey && !localStorage['ak-stay-hotel']) localStorage['ak-stay-hotel
 // saved as ak-stay-hotel) that aren't in FIXED_HOTELS: the dashboard's public form settings give the
 // page their name, brand colour, hero image and nav logo, each optional. Asked for once, straight away.
 // dashboardLook resolves to those settings, or null (a fixed hotel, the demo, a hotel the dashboard
-// doesn't know, or no answer within 5s), and the page then looks as it did before.
+// doesn't know, or no answer within 5s and none saved), and the page then looks as it did before.
+// The settings are also kept in this browser (ak-dashboard-look, shared with the other /stay pages), so
+// from the second visit on dashboardLook is them, straight away, whatever the network does; the server's
+// answer (dashboardLookFresh) then refreshes them, and its brand colour applies whenever it arrives, so
+// a slow load never leaves the default colour for good.
 const DASHBOARD_HOTEL_URL = 'https://khonsu-widget-production.up.railway.app/v1/hotels/';
+const DASHBOARD_LOOK_STORE = 'ak-dashboard-look';
 const isDashboardHotelKey = key => !!key && !FIXED_HOTELS[key] && key !== 'demo' && /^[a-z0-9-]{1,64}$/.test(key);
 const dashboardHotelKey = isDashboardHotelKey(fixedHotelKey) ? fixedHotelKey : '';
-const dashboardLook = (() => {
+const dashboardLookFresh = (() => {
   if (!dashboardHotelKey) return Promise.resolve(null);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
+  const timer = setTimeout(() => controller.abort(), 30000);
   return fetch(`${DASHBOARD_HOTEL_URL}${dashboardHotelKey}/form`, { signal: controller.signal })
     .then(res => (res.ok ? res.json() : null))
     .then(data => (data?.success ? data : null))
     .catch(() => null)
-    .finally(() => clearTimeout(timer));
+    .finally(() => clearTimeout(timer))
+    .then(look => {
+      if (look) try { localStorage[DASHBOARD_LOOK_STORE] = JSON.stringify({ key: dashboardHotelKey, look }); } catch (e) {}
+      return look;
+    });
+})();
+const dashboardLook = (() => {
+  if (!dashboardHotelKey) return Promise.resolve(null);
+  let saved = null;
+  try { saved = JSON.parse(localStorage[DASHBOARD_LOOK_STORE] || 'null'); } catch (e) {}
+  if (saved?.key === dashboardHotelKey && saved.look && typeof saved.look === 'object') return Promise.resolve(saved.look);
+  return Promise.race([dashboardLookFresh, new Promise(resolve => setTimeout(() => resolve(null), 5000))]);
 })();
 let dashboardDisplayCity = ''; // set once dashboardLook arrives (see below)
 // A dashboard hotel's guests are that hotel's guests: the page sets it (setDashboardHotel()), and
@@ -322,7 +338,7 @@ Object.entries(HOTEL_THEME_CLASSES).forEach(([key, cls]) => $hotelThemed?.classL
 // below), as the trip may have one and the page then reloads into it. Shown after 10s regardless.
 // A dashboard hotel's brand colour goes straight on .page_main (it has no mode of its own), and the
 // colour is only shown once its settings have arrived (or failed), so the default never flashes first.
-dashboardLook.then(look => {
+function applyDashboardBrand(look) {
   if (/^#[0-9a-f]{6}$/i.test(look?.accent || '')) {
     // Webflow works out the lighter shades (completed steps, map key icons) from the brand colour on each
     // hotel's class; a dashboard hotel has none, so they'd keep the default colour unless worked out here.
@@ -330,7 +346,9 @@ dashboardLook.then(look => {
     $hotelThemed?.style.setProperty('--_hotel---brand-050', 'color-mix(in srgb, var(--_hotel---brand) 85%, transparent)');
     $hotelThemed?.style.setProperty('--_hotel---brand-o15', 'color-mix(in srgb, var(--_hotel---brand) 15%, transparent)');
   }
-});
+}
+dashboardLook.then(applyDashboardBrand);
+dashboardLookFresh.then(applyDashboardBrand); // late, or changed on the dashboard since it was saved
 function revealHotelTheme() {
   dashboardLook.then(() => $hotelThemed?.setAttribute('data-ak-theme-ready', 'true'));
 }

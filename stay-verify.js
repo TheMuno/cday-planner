@@ -77,32 +77,59 @@ applyHotelThemeClass(fixedHotelKey);
 // Hotels set up on the Khonsu dashboard (not in FIXED_HOTELS) have no colour mode of their own: as on
 // stay-itinerary.js, the dashboard's public form settings give their brand colour and nav logo, each
 // optional. dashboardLook resolves to those settings, or null (a fixed hotel, the demo, a hotel the
-// dashboard doesn't know, or no answer within 5s), and the page then looks as it did before. It is
+// dashboard doesn't know, or no answer within 5s and none saved), and the page then looks as it did before. It is
 // replaced by syncWithDB() when the hotel only comes from the trip, and revealHotelTheme() waits for
 // whichever is current, so the default colour never shows before the hotel's.
 const DASHBOARD_HOTEL_URL = 'https://khonsu-widget-production.up.railway.app/v1/hotels/';
 const isDashboardHotelKey = key => !!key && !FIXED_HOTELS[key] && key !== 'demo' && /^[a-z0-9-]{1,64}$/.test(key);
 const isHttpsUrl = value => typeof value === 'string' && /^https:\/\/[^\s"'<>]+$/.test(value);
+// The settings are also kept in this browser (ak-dashboard-look, shared with the other /stay pages), so
+// from the second visit on they apply straight away, whatever the network does, and the server's answer
+// only refreshes them. Without saved ones the page waits up to 5s for the server; an answer that comes
+// later still applies when it arrives, so a slow load never leaves the default colour for good.
 let dashboardLook = Promise.resolve(null);
+let dashboardLookKey = '';
+let shownLogo; // the logo last shown from the settings, so an identical refresh doesn't load it again
+const DASHBOARD_LOOK_STORE = 'ak-dashboard-look';
+function savedDashboardLook(key) {
+  try {
+    const saved = JSON.parse(localStorage[DASHBOARD_LOOK_STORE] || 'null');
+    return saved?.key === key && saved.look && typeof saved.look === 'object' ? saved.look : null;
+  } catch (e) { return null; }
+}
+function applyDashboardLook(look) {
+  if (/^#[0-9a-f]{6}$/i.test(look?.accent || '')) {
+    // Webflow works out the lighter shades (completed steps, map key icons) from the brand colour on each
+    // hotel's class; a dashboard hotel has none, so they'd keep the default colour unless worked out here.
+    $hotelThemed?.style.setProperty('--_hotel---brand', look.accent);
+    $hotelThemed?.style.setProperty('--_hotel---brand-050', 'color-mix(in srgb, var(--_hotel---brand) 85%, transparent)');
+    $hotelThemed?.style.setProperty('--_hotel---brand-o15', 'color-mix(in srgb, var(--_hotel---brand) 15%, transparent)');
+  }
+  const logo = isHttpsUrl(look?.logo) ? look.logo : '';
+  if (logo === shownLogo) return;
+  shownLogo = logo;
+  showHotelLogo(logo ? { logo, name: look.name || '' } : null);
+}
 function useDashboardHotel(key) {
+  dashboardLookKey = key;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
-  dashboardLook = fetch(`${DASHBOARD_HOTEL_URL}${key}/form`, { signal: controller.signal })
+  const timer = setTimeout(() => controller.abort(), 30000);
+  const fresh = fetch(`${DASHBOARD_HOTEL_URL}${key}/form`, { signal: controller.signal })
     .then(res => (res.ok ? res.json() : null))
     .then(data => (data?.success ? data : null))
     .catch(() => null)
-    .finally(() => clearTimeout(timer))
+    .finally(() => clearTimeout(timer));
+  const saved = savedDashboardLook(key);
+  dashboardLook = (saved ? Promise.resolve(saved) : Promise.race([fresh, new Promise(resolve => setTimeout(() => resolve(null), 5000))]))
     .then(look => {
-      if (/^#[0-9a-f]{6}$/i.test(look?.accent || '')) {
-        // Webflow works out the lighter shades (completed steps, map key icons) from the brand colour on each
-        // hotel's class; a dashboard hotel has none, so they'd keep the default colour unless worked out here.
-        $hotelThemed?.style.setProperty('--_hotel---brand', look.accent);
-        $hotelThemed?.style.setProperty('--_hotel---brand-050', 'color-mix(in srgb, var(--_hotel---brand) 85%, transparent)');
-        $hotelThemed?.style.setProperty('--_hotel---brand-o15', 'color-mix(in srgb, var(--_hotel---brand) 15%, transparent)');
-      }
-      showHotelLogo(isHttpsUrl(look?.logo) ? { logo: look.logo, name: look.name || '' } : null);
+      if (dashboardLookKey === key) applyDashboardLook(look);
       return look;
     });
+  fresh.then(look => {
+    if (!look || dashboardLookKey !== key) return;
+    try { localStorage[DASHBOARD_LOOK_STORE] = JSON.stringify({ key, look }); } catch (e) {}
+    applyDashboardLook(look);
+  });
 }
 const revealHotelTheme = () => dashboardLook.then(() => $hotelThemed?.setAttribute('data-ak-theme-ready', 'true'));
 // Lifted for a known hotel below, once useDashboardHotel() has started (see the nav logo).
