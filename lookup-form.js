@@ -373,7 +373,6 @@ async function setupDemoHotelSearch() {
     loadGoogleMaps();
     await google.maps.importLibrary('places');
     const search = new google.maps.places.PlaceAutocompleteElement({
-      includedRegionCodes: ['us'],
       includedPrimaryTypes: ['lodging', 'hotel'],
     });
     search.placeholder = 'Search for your hotel...';

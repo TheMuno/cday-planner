@@ -1328,8 +1328,6 @@ async function setupHotelAutocomplete() {
   if (!$wrap) return;
 
   const placeAutocomplete = new google.maps.places.PlaceAutocompleteElement({
-    componentRestrictions: { country: ['us'] },
-    includedRegionCodes: ['us'],
     locationBias: { radius: 5000.0, center: mapCenter },
     includedPrimaryTypes: ['lodging', 'hotel'],
   });
@@ -1494,8 +1492,6 @@ async function setupAirportAutocomplete() {
 function initAirportAutocomplete($wrap, { markerKey, storageKey, updateKey, nameSelector, placeholder, prefix, draftKey }, mode) {
   const { includedPrimaryTypes, placeholder: modePlaceholder } = TRANSPORT_MODES[mode];
   const placeAutocomplete = new google.maps.places.PlaceAutocompleteElement({
-    componentRestrictions: { country: ['us'] },
-    includedRegionCodes: ['us'],
     locationBias: { radius: 5000.0, center: mapCenter },
     ...(includedPrimaryTypes ? { includedPrimaryTypes } : {}),
   });
