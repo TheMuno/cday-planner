@@ -105,6 +105,7 @@ function applyDashboardLook(look) {
     $hotelThemed?.style.setProperty('--_hotel---brand-050', 'color-mix(in srgb, var(--_hotel---brand) 85%, transparent)');
     $hotelThemed?.style.setProperty('--_hotel---brand-o15', 'color-mix(in srgb, var(--_hotel---brand) 15%, transparent)');
   }
+  showBookingButton(look?.booking);
   const logo = isHttpsUrl(look?.logo) ? look.logo : '';
   if (logo === shownLogo) return;
   shownLogo = logo;
@@ -156,9 +157,33 @@ function showHotelLogo(hotel = fixedHotel) {
   $logoImg.onerror = revealNavLogo;
   $logoImg.src = hotel.logo;
 }
+// The booking button in the nav (top right, before the guest's avatar): the hotel's booking engine, in
+// a new tab. Only for a hotel with a booking link: a dashboard hotel's (set on the dashboard or in the
+// self-serve setup, sent as booking: { url, label }), or a fixed hotel's booking in FIXED_HOTELS. Every
+// other hotel's nav is as it was. The words are the hotel's ("Book Now" when it set none), as text.
+// It takes the hotel's brand colour, which is copied up to <html> (see syncPageBrand).
+const $navLinks = document.querySelector('.naviti_links');
+function showBookingButton(booking) {
+  let $btn = $navLinks?.querySelector('[data-ak="book-now"]');
+  const url = typeof booking?.url === 'string' && /^https?:\/\/[^\s"'<>]+$/.test(booking.url) ? booking.url : '';
+  if (!$navLinks || !url) { $btn?.remove(); return; }
+  if (!$btn) {
+    $btn = document.createElement('a');
+    $btn.dataset.ak = 'book-now';
+    $btn.className = 'ak-book-btn';
+    $btn.target = '_blank';
+    $btn.rel = 'noopener';
+    $btn.style.cssText = 'display:inline-block;max-width:45vw;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;margin-right:12px;padding:8px 16px;border-radius:6px;'
+      + 'background:var(--_hotel---brand, #ff651a);color:#fff;font-size:14px;font-weight:600;line-height:1.2;'
+      + 'text-decoration:none;white-space:nowrap';
+    $navLinks.insertBefore($btn, $navLinks.querySelector('[data-ak="user-avatar"]'));
+  }
+  $btn.href = url;
+  $btn.textContent = (typeof booking.label === 'string' && booking.label.trim().slice(0, 30)) || 'Book Now';
+}
 // A dashboard hotel's logo (or the Khonsu one) is shown once its settings arrive, from useDashboardHotel().
 if (isDashboardHotelKey(fixedHotelKey)) useDashboardHotel(fixedHotelKey);
-else showHotelLogo();
+else { showHotelLogo(); showBookingButton(fixedHotel?.booking); }
 setTimeout(revealNavLogo, 10000);
 if (fixedHotelKey) revealHotelTheme();
 
@@ -298,6 +323,7 @@ async function syncWithDB() {
       if (FIXED_HOTELS[tripHotelKey] && !fixedHotel) {
         fixedHotel = FIXED_HOTELS[tripHotelKey];
         showHotelLogo();
+        showBookingButton(fixedHotel.booking);
       } else if (isDashboardHotelKey(tripHotelKey)) {
         useDashboardHotel(tripHotelKey);
       }
