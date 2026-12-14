@@ -160,10 +160,61 @@ function showHotelLogo(hotel = fixedHotel) {
 // The booking button at the right of the nav: just before the guest's avatar when they're signed in,
 // and at the far right when not (firebase-nav.js empties the avatar, whose 30px box is then hidden): the hotel's booking engine, in
 // a new tab. Only for a hotel with a booking link: a dashboard hotel's (set on the dashboard or in the
-// self-serve setup, sent as booking: { url, label }), or a fixed hotel's booking in FIXED_HOTELS. Every
+// self-serve setup, or its own button copied from its website, sent as booking: { url, label, look? }), or a fixed hotel's booking in FIXED_HOTELS. Every
 // other hotel's nav is as it was. The words are the hotel's ("Book Now" when it set none), as text.
 // It takes the hotel's brand colour, which is copied up to <html> (see syncPageBrand).
 const $navLinks = document.querySelector('.naviti_links');
+// The booking button's look: the hotel's own button copied from its website (booking.look, from
+// the Khonsu server's bookingCopy.js), else the brand colour. Each value is checked again here and
+// set one property at a time, so nothing but that property can come through.
+const BOOK_BTN_BASE = 'display:inline-block;max-width:45vw;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;padding:8px 16px;border-radius:6px;'
+  + 'background:var(--_hotel---brand, #ff651a);color:#fff;font-family:inherit;font-size:14px;font-weight:400;line-height:1.2;'
+  + 'text-decoration:none;white-space:nowrap';
+const BOOK_LOOK = {
+  background: ['background', /^(rgba?\([\d\s.,]+\)|#[0-9a-f]{3,8})$/i],
+  color: ['color', /^(rgba?\([\d\s.,]+\)|#[0-9a-f]{3,8})$/i],
+  font_family: ['font-family', /^[\w ,'"-]{1,200}$/],
+  font_size: ['font-size', /^\d+(\.\d+)?px$/],
+  font_weight: ['font-weight', /^([1-9]00|normal|bold)$/],
+  font_style: ['font-style', /^(normal|italic)$/],
+  letter_spacing: ['letter-spacing', /^(normal|-?\d+(\.\d+)?px)$/],
+  text_transform: ['text-transform', /^(none|uppercase|lowercase|capitalize)$/],
+  height: ['height', /^\d+(\.\d+)?px$/],
+  radius: ['border-radius', /^\d+(\.\d+)?px$/],
+};
+function styleBookingButton($btn, look, fontCss) {
+  $btn.style.cssText = BOOK_BTN_BASE;
+  if (!look || typeof look !== 'object') { delete $btn.dataset.copied; return; }
+  $btn.dataset.copied = '';
+  // As it sits on the hotel's website: its height, the words in the middle.
+  $btn.style.setProperty('display', 'inline-flex');
+  $btn.style.setProperty('align-items', 'center');
+  $btn.style.setProperty('box-sizing', 'border-box');
+  $btn.style.setProperty('border-radius', '0');
+  for (const [key, [prop, ok]] of Object.entries(BOOK_LOOK)) {
+    if (typeof look[key] === 'string' && ok.test(look[key])) $btn.style.setProperty(prop, look[key]);
+  }
+  if (typeof look.height === 'string' && /^\d+(\.\d+)?px$/.test(look.height)) {
+    $btn.style.setProperty('padding-top', '0');
+    $btn.style.setProperty('padding-bottom', '0');
+  }
+  if (typeof look.padding_x === 'string' && /^\d+(\.\d+)?px$/.test(look.padding_x)) {
+    $btn.style.setProperty('padding-left', look.padding_x);
+    $btn.style.setProperty('padding-right', look.padding_x);
+  }
+  if (/^[1-6](\.\d+)?px$/.test(look.border_width || '') && /^(solid|dashed|dotted|double)$/.test(look.border_style || '')) {
+    $btn.style.setProperty('border', `${look.border_width} ${look.border_style} ${BOOK_LOOK.color[1].test(look.border_color || '') ? look.border_color : 'currentColor'}`);
+  }
+  // Its font, when the hotel's website loads it from Google Fonts.
+  if (typeof fontCss === 'string' && /^https:\/\/fonts\.googleapis\.com\/css2?\?[\w=&:;,.@+%|-]+$/.test(fontCss)
+    && ![...document.querySelectorAll('link[data-ak="book-font"]')].some(($l) => $l.href === fontCss)) {
+    const $font = document.createElement('link');
+    $font.rel = 'stylesheet';
+    $font.href = fontCss;
+    $font.dataset.ak = 'book-font';
+    document.head.append($font);
+  }
+}
 function showBookingButton(booking) {
   let $btn = $navLinks?.querySelector('[data-ak="book-now"]');
   const url = typeof booking?.url === 'string' && /^https?:\/\/[^\s"'<>]+$/.test(booking.url) ? booking.url : '';
@@ -174,20 +225,19 @@ function showBookingButton(booking) {
     $btn.className = 'ak-book-btn';
     $btn.target = '_blank';
     $btn.rel = 'noopener';
-    $btn.style.cssText = 'display:inline-block;max-width:45vw;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;padding:8px 16px;border-radius:6px;'
-      + 'background:var(--_hotel---brand, #ff651a);color:#fff;font-family:inherit;font-size:14px;font-weight:400;line-height:1.2;'
-      + 'text-decoration:none;white-space:nowrap';
     $navLinks.insertBefore($btn, $navLinks.querySelector('[data-ak="user-avatar"]'));
     // Only while the button is there, so a nav without one is as it was. .naviti_links spaces its items
-    // 3rem apart; the button and the avatar sit closer, at 1rem.
+    // 3rem apart; the button and the avatar sit closer, at 1rem. A copied button dims a little on hover.
     if (!document.getElementById('ak-book-btn-style')) {
       const $style = document.createElement('style');
       $style.id = 'ak-book-btn-style';
       $style.textContent = '.naviti_links:has(> [data-ak="book-now"]) > [data-ak="user-avatar"]:empty{display:none}'
-        + '.naviti_links > [data-ak="book-now"]:has(+ [data-ak="user-avatar"]:not(:empty)){margin-right:-2rem}';
+        + '.naviti_links > [data-ak="book-now"]:has(+ [data-ak="user-avatar"]:not(:empty)){margin-right:-2rem}'
+        + '[data-ak="book-now"][data-copied]:hover{opacity:.88}';
       document.head.append($style);
     }
   }
+  styleBookingButton($btn, booking.look, booking.font_css);
   $btn.href = url;
   $btn.textContent = (typeof booking.label === 'string' && booking.label.trim().slice(0, 30)) || 'Book Now';
 }

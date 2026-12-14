@@ -11,6 +11,8 @@
     'king-frederik-inn': 'is-kfi',
     'reluctant-panther': 'is-reluctant'
   };
+  // FIXED_HOTELS in stay-guide.js / stay-verify.js: the hotels whose colour needs no dashboard fetch.
+  var FIXED_HOTEL_KEYS = ['carlton-arms', 'compton', 'king-frederik-inn'];
   var key;
   try {
     key = localStorage['ak-stay-hotel'] || localStorage['ak-flow-trial-hotel'] || localStorage['ak-hotel-referral'];
@@ -18,8 +20,11 @@
 
   function apply(main) {
     for (var k in HOTEL_THEME_CLASSES) main.classList.toggle(HOTEL_THEME_CLASSES[k], k === key);
-    // Lifts loader.css's colour hold; with no saved hotel the page script lifts it once it knows.
-    if (key) main.setAttribute('data-ak-theme-ready', 'true');
+    // Lifts loader.css's colour hold; with no saved hotel the page script lifts it once it knows. A
+    // dashboard hotel (any other hotel ID) waits for the page script too, which first fetches its colour.
+    if (key && (FIXED_HOTEL_KEYS.indexOf(key) !== -1 || key === 'demo' || !/^[a-z0-9-]{1,64}$/.test(key))) {
+      main.setAttribute('data-ak-theme-ready', 'true');
+    }
   }
 
   var found = document.querySelector('.page_main');
