@@ -605,6 +605,10 @@ function styleBookingButton($btn, look, fontCss) {
   for (const [key, [prop, ok]] of Object.entries(BOOK_LOOK)) {
     if (typeof look[key] === 'string' && ok.test(look[key])) $btn.style.setProperty(prop, look[key]);
   }
+  // Also as variables, so the phone-size rule in #ak-book-btn-style can cap them.
+  for (const [cssVar, key] of [['--ak-h', 'height'], ['--ak-fs', 'font_size'], ['--ak-px', 'padding_x']]) {
+    if (typeof look[key] === 'string' && /^\d+(\.\d+)?px$/.test(look[key])) $btn.style.setProperty(cssVar, look[key]);
+  }
   if (typeof look.height === 'string' && /^\d+(\.\d+)?px$/.test(look.height)) {
     $btn.style.setProperty('padding-top', '0');
     $btn.style.setProperty('padding-bottom', '0');
@@ -644,7 +648,11 @@ function showBookingButton(booking) {
       $style.id = 'ak-book-btn-style';
       $style.textContent = '.naviti_links:has(> [data-ak="book-now"]) > [data-ak="user-avatar"]:empty{display:none}'
         + '.naviti_links > [data-ak="book-now"]:has(+ [data-ak="user-avatar"]:not(:empty)){margin-right:-2rem}'
-        + '[data-ak="book-now"][data-copied]:hover{opacity:.88}';
+        + '[data-ak="book-now"][data-copied]:hover{opacity:.88}'
+        // On phones a copied button is kept to a nav-friendly size: at most 40px tall, 13px text.
+        + '@media (max-width:767px){[data-ak="book-now"][data-copied]{max-height:40px!important;'
+        + 'font-size:min(var(--ak-fs,13px),13px)!important;padding-left:min(var(--ak-px,14px),14px)!important;'
+        + 'padding-right:min(var(--ak-px,14px),14px)!important}}';
       document.head.append($style);
     }
   }
